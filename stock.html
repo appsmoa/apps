@@ -1,0 +1,208 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <title>실시간 주식 종목 보기</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <style>
+    :root {
+      color-scheme: light dark;
+      font-family: "Pretendard", "Noto Sans KR", system-ui, -apple-system, sans-serif;
+    }
+    body {
+      margin: 0;
+      padding: 32px 20px 60px;
+      background: #0f172a;
+      color: #e2e8f0;
+    }
+    .container {
+      max-width: 720px;
+      margin: 0 auto;
+    }
+    h1 {
+      font-size: 28px;
+      margin-bottom: 8px;
+    }
+    p {
+      margin: 0 0 20px;
+      color: #cbd5f5;
+      line-height: 1.6;
+    }
+    .panel {
+      background: #111c3b;
+      border: 1px solid #1e2d59;
+      border-radius: 16px;
+      padding: 20px;
+      box-shadow: 0 16px 40px rgba(15, 23, 42, 0.4);
+    }
+    label {
+      display: block;
+      font-weight: 600;
+      margin-bottom: 8px;
+    }
+    input {
+      width: 100%;
+      padding: 12px 14px;
+      border-radius: 10px;
+      border: 1px solid #334267;
+      background: #0b132f;
+      color: #e2e8f0;
+      font-size: 15px;
+      box-sizing: border-box;
+      margin-bottom: 14px;
+    }
+    button {
+      width: 100%;
+      padding: 12px;
+      border: none;
+      border-radius: 10px;
+      background: #38bdf8;
+      color: #0f172a;
+      font-weight: 700;
+      cursor: pointer;
+      font-size: 15px;
+    }
+    button:disabled {
+      opacity: 0.6;
+      cursor: not-allowed;
+    }
+    .status {
+      margin-top: 16px;
+      font-size: 14px;
+      color: #a5b4fc;
+    }
+    .price-card {
+      margin-top: 20px;
+      padding: 18px;
+      border-radius: 12px;
+      background: #0b132f;
+      border: 1px solid #1f2a4d;
+    }
+    .price-card h2 {
+      margin: 0 0 8px;
+      font-size: 20px;
+    }
+    .price {
+      font-size: 32px;
+      font-weight: 700;
+    }
+    .meta {
+      margin-top: 6px;
+      font-size: 13px;
+      color: #94a3b8;
+    }
+    .hint {
+      margin-top: 14px;
+      font-size: 13px;
+      color: #94a3b8;
+    }
+    .grid {
+      display: grid;
+      gap: 16px;
+    }
+    @media (min-width: 640px) {
+      .grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+      button {
+        margin-top: 24px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>실시간 주식 종목 보기</h1>
+    <p>원하는 종목을 입력하면 실시간 가격을 갱신합니다. 기본 API는 Twelve Data이며, 무료 키가 필요합니다.</p>
+
+    <div class="panel">
+      <div class="grid">
+        <div>
+          <label for="symbol">종목 코드</label>
+          <input id="symbol" placeholder="예: AAPL, TSLA, 005930.KS" value="AAPL">
+        </div>
+        <div>
+          <label for="apikey">API 키 (Twelve Data)</label>
+          <input id="apikey" placeholder="예: 당신의 API 키" autocomplete="off">
+        </div>
+      </div>
+      <button id="start">실시간 조회 시작</button>
+      <div class="status" id="status">대기 중입니다.</div>
+
+      <div class="price-card" id="price-card" hidden>
+        <h2 id="symbol-name">-</h2>
+        <div class="price" id="price">-</div>
+        <div class="meta" id="updated">-</div>
+      </div>
+      <div class="hint">TIP: Twelve Data 무료 계정에서 API 키를 발급받을 수 있습니다. 데모 키는 AAPL만 지원됩니다.</div>
+    </div>
+  </div>
+
+  <script>
+    const statusEl = document.getElementById("status");
+    const priceCardEl = document.getElementById("price-card");
+    const symbolNameEl = document.getElementById("symbol-name");
+    const priceEl = document.getElementById("price");
+    const updatedEl = document.getElementById("updated");
+    const startBtn = document.getElementById("start");
+    const symbolInput = document.getElementById("symbol");
+    const apiKeyInput = document.getElementById("apikey");
+
+    let timerId = null;
+
+    const updateStatus = (message) => {
+      statusEl.textContent = message;
+    };
+
+    const fetchPrice = async () => {
+      const symbol = symbolInput.value.trim();
+      const apiKey = apiKeyInput.value.trim() || "demo";
+
+      if (!symbol) {
+        updateStatus("종목 코드를 입력해 주세요.");
+        return;
+      }
+
+      updateStatus("가격을 불러오는 중...");
+      startBtn.disabled = true;
+
+      const url = new URL("https://api.twelvedata.com/price");
+      url.searchParams.set("symbol", symbol);
+      url.searchParams.set("apikey", apiKey);
+
+      try {
+        const response = await fetch(url.toString());
+        const data = await response.json();
+
+        if (data.status === "error") {
+          updateStatus(`오류: ${data.message || "API 응답을 확인하세요."}`);
+          priceCardEl.hidden = true;
+          return;
+        }
+
+        const price = data.price ? Number(data.price).toLocaleString("ko-KR") : "-";
+        symbolNameEl.textContent = symbol.toUpperCase();
+        priceEl.textContent = `${price} USD`;
+        updatedEl.textContent = `마지막 업데이트: ${new Date().toLocaleTimeString("ko-KR")}`;
+        priceCardEl.hidden = false;
+        updateStatus("실시간 업데이트 중 (10초 간격)");
+      } catch (error) {
+        updateStatus("네트워크 오류가 발생했습니다. API 키와 인터넷 연결을 확인하세요.");
+        priceCardEl.hidden = true;
+      } finally {
+        startBtn.disabled = false;
+      }
+    };
+
+    const startPolling = () => {
+      if (timerId) {
+        clearInterval(timerId);
+      }
+      fetchPrice();
+      timerId = setInterval(fetchPrice, 10000);
+    };
+
+    startBtn.addEventListener("click", startPolling);
+  </script>
+</body>
+</html>
